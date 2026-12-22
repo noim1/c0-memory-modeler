@@ -38,13 +38,19 @@ main{gap:27px}h2{font-size:18px;text-decoration-thickness:1px}button{font-size:1
 summary i::after{content:"";width:8px;height:8px;border:solid var(--ink);border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}#ex[open] i::after{transform:translateY(2px) rotate(225deg)}
 #opts{position:absolute;z-index:5;left:0;right:0;top:100%;background:var(--paper);border:var(--line);border-top:0}
 #opts button{display:block;width:100%;text-align:left;border:0;border-top:var(--line);text-decoration:none;padding:7px 12px}#opts button:first-child{border-top:0}
+#src .go{cursor:pointer}#src .go:hover:not(.on){background:#f4efdd}#limits{border:var(--line);padding:0 12px;margin-bottom:16px;font-size:12px}#hint{font-size:11px;margin-top:8px}
+#heap{gap:36px}
 </style></head><body>
 <div class="frame"><h1>C0/C1 memory modeler</h1>
 <main><section>
-<div class="bar"><details id="ex"><summary aria-label="Examples"><span id="pick">Primitives and pointers</span><i></i></summary><div id="opts"></div></details><button id="run">Visualize</button></div>
+<div class="bar"><details id="ex"><summary aria-label="Examples"><span id="pick">Primitives and pointers</span><i></i></summary><div id="opts"></div></details><button id="mine">Your own code</button><button id="run">Visualize</button></div>
 <textarea id="code" spellcheck="false" aria-label="Code"></textarea><div id="src" hidden></div>
+<div id="limits" hidden><p><b>You can test:</b> int, bool, char, string, pointers, arrays, structs, typedef, void* casts, \hastag, function pointers, if, while, for, break, continue, assert, and //@ requires, ensures, loop_invariant and assert. Loose lines work without main().</p>
+<p><b>You can't test:</b> #use libraries, file or keyboard input, switch, or two variables in one declaration (int a, b).</p>
+<p><b>Built-ins:</b> print, println, printint, printbool, printchar, error, string_length, string_join, string_equal, string_charat, string_fromint, char_ord, char_chr, int_max, int_min.</p>
+<p><b>Caps:</b> 1500 steps, 60 stack frames, arrays of 200. main() or test() take no arguments. Type errors appear only when a line runs, so check real code with cc0 -d.</p></div>
 <div class="bar" id="nav"><button id="prev">Back</button><button id="next">Next</button><span id="count"></span></div>
-<div id="msg" aria-live="polite"></div><pre id="out"></pre></section>
+<div id="hint">Click a code line to jump to it. Click again for its next run.</div><div id="msg" aria-live="polite"></div><pre id="out"></pre></section>
 <div id="wrap"><div id="board"></div></div></main></div>
 <script>
 const EX={
@@ -59,27 +65,29 @@ const EX={
   int** w = alloc(int*);   // *w starts as NULL
   return 0;
 }`,
-"Structs: gap buffer":`typedef struct gapbuf_header gapbuf;
-struct gapbuf_header {
-  int limit;
-  char[] buffer;
-  int gap_start;
-  int gap_end;
-};
-gapbuf* gapbuf_new(int limit)
-//@requires limit > 0;
+"Structs: playlist":`struct song { string title; int seconds; };
+struct node { struct song* song; struct node* next; };
+typedef struct node list;
+
+list* add(list* front, string title, int seconds)
+//@requires seconds > 0;
+//@ensures \\result != NULL;
 {
-  gapbuf* g = alloc(gapbuf);
-  g->limit = limit;
-  g->buffer = alloc_array(char, limit);
-  g->gap_start = 0;
-  g->gap_end = limit;
-  return g;
+  list* n = alloc(struct node);
+  n->song = alloc(struct song);
+  n->song->title = title;
+  n->song->seconds = seconds;
+  n->next = front;
+  return n;
 }
-void test() {
-  gapbuf* g = gapbuf_new(5);
-  g->buffer[0] = 'h';
-  g->gap_start++;
+int main() {
+  list* q = NULL;
+  q = add(q, "Intro", 40);
+  q = add(q, "Outro", 65);
+  list* fav = q->next;
+  fav->song->seconds += 5;
+  q = fav;   // the first node becomes garbage
+  return q->song->seconds;
 }`,
 "Aliasing and garbage":`void change(int* p, int k) {
   *p = k;   // visible to the caller
@@ -146,7 +154,7 @@ for(const m of src.match(/\/\/@|\/\*@|@\*\/|\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*|
  if(!/^(\s|\/\/|\/\*|#|@)/.test(m)){T.push(m);L.push(ln)}ln+=m.split('\n').length-1}
 const fail=(m,l)=>{const e=Error(m);e.line=l||L[Math.min(p,L.length-1)];throw e};
 const pk=(n=0)=>T[p+n],eat=x=>pk()===x&&!!++p,need=x=>{if(!eat(x))fail(`Expected "${x}" but found "${pk()||'end of file'}"`)};
-const TD={},S={},F={},base=['int','bool','char','string','void'];
+const loose=[],TD={},S={},F={},base=['int','bool','char','string','void'];
 const isT=x=>base.includes(x)||x==='struct'||Object.hasOwn(TD,x);
 function type(){let x=T[p++],t;if(x==='struct')t={k:'s',n:T[p++]};else if(base.includes(x))t={k:x};else if(TD[x])t=TD[x];else fail('Unknown type '+x);
  for(;;){if(eat('*'))t={k:'*',to:t};else if(eat('[')){need(']');t={k:'[]',to:t}}else return t}}
@@ -187,6 +195,8 @@ while(p<T.length){
  if(eat(';'))continue;
  if(eat('typedef')){const t=type(),n=T[p++];if(eat('(')){list(')',param);contracts(['requires','ensures']);TD[n]={k:'fn',n}}else TD[n]=t;need(';');continue}
  if(pk()==='struct'&&['{',';'].includes(pk(2))){p++;const n=T[p++];if(eat('{')){S[n]=[];while(!eat('}')){S[n].push(param());need(';')}}need(';');continue}
+ if(!isT(pk())){loose.push(stmt());continue}
+ {const q=p;type();const isFn=pk(1)==='(';p=q;if(!isFn){loose.push(stmt());continue}}
  const ret=type(),line=L[p],n=T[p++];need('(');const ps=list(')',param),con=contracts(['requires','ensures']);
  if(!eat(';')){need('{');F[n]={n,ret,ps,con,line,body:list('}',stmt)}}}
 
@@ -253,7 +263,7 @@ function ex(s){if(s.line)cur=s.line;const m=top().vars.length;let r;
  case'ex':ev(s.a)}
  snap(s.line,'Ran line '+s.line)}
 let error;
-try{const m=F.main||F.test;if(!m)fail('Add a main() or test() function with no parameters.',1);const r=call(m,[]);const z=JSON.parse(snaps.pop());z.msg='Program finished'+(r!==undefined?' and returned '+show(r):'')+'.';snaps.push(JSON.stringify(z))}
+try{if(loose.length&&(F.main||F.test))fail('Move the statements outside functions into main() or test().',loose[0].line);const m=F.main||F.test||(loose.length&&{n:'main',ret:{k:'void'},ps:[],con:[],line:loose[0].line,body:loose});if(!m)fail('Add a main() or test() function with no parameters.',1);const r=call(m,[]);const z=JSON.parse(snaps.pop());z.msg='Program finished'+(r!==undefined?' and returned '+show(r):'')+'.';snaps.push(JSON.stringify(z))}
 catch(e){if(!snaps.length&&!e.line)throw e;snap(e.line||cur,e instanceof RangeError?'Recursion is too deep':e.message,1)}
 return snaps.map(s=>JSON.parse(s))}
 
@@ -273,7 +283,7 @@ function draw(){const s=steps[at];if(!s)return;const old=steps[at-1],J=JSON.stri
  [...roots,...q.flatMap(i=>refs(s.H[i].v))].forEach(i=>count[i]=(count[i]||0)+1);
  const cols=[];for(const i in s.H){const g=!(i in depth);if(g&&old?.H[i]&&!was.has(i))continue;const o=s.H[i];
   const body=Array.isArray(o.v)?`<div class="arr">${o.v.map((x,k)=>`<div><div class="val" style="font-size:16px">${val(x)}</div>${k}</div>`).join('')||'length 0'}</div>`:o.v?.f?val(o.v):`<div class="val">${val(o.v)}</div>`;
-  (cols[g?0:depth[i]]??=[]).push(`<div class="box ${g?'gar':''} ${J(old?.H[i]?.v)!==J(o.v)?'chg':''}" id="h${i}"><small>${esc(o.ts)}${g?', unreachable (garbage)':count[i]>1?', aliased by '+count[i]:''}</small>${body}</div>`)}
+  (cols[g?0:depth[i]]??=[]).push(`<div class="box ${g?'gar':''} ${J(old?.H[i]?.v)!==J(o.v)?'chg':''}" id="h${i}"><small>${esc(o.ts)}${g?', garbage':count[i]>1?', aliased by '+count[i]:''}</small>${body}</div>`)}
  $('board').innerHTML=`<div id="loc"><h2>Local memory</h2>${s.frames.map((f,i)=>`<div class="box"><small>${esc(f.n)}()</small>${f.vars.map((x,k)=>`<div class="row" title="${esc(x.ts)}">${esc(x.n)}<div class="val ${J(old?.frames[i]?.vars[k]?.v)!==J(x.v)?'chg':''}">${val(x.v)}</div><small>${esc(x.ts)}</small></div>`).join('')}</div>`).reverse().join('')}</div><div id="heap"><h2>Allocated memory</h2>${[...cols].map(c=>`<div>${(c||[]).join('')}</div>`).join('')}</div>`;
  $('msg').textContent=s.msg;$('out').textContent=s.out?'Output:\n'+s.out:'';fit();arrows(true);eat();
  $('msg').textContent=s.msg;$('msg').className=s.err?'err':'';$('out').textContent=s.out?'Output:\n'+s.out:'';
@@ -297,14 +307,17 @@ function arrows(anim){const b=$('board'),keys=new Set();b.querySelector('svg')?.
  b.insertAdjacentHTML('beforeend',`<svg width="${b.scrollWidth}" height="${b.scrollHeight}"><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker>${d}</svg>`);
  if(anim){shown=keys;if(!calm.matches)b.querySelectorAll('path.new').forEach(p=>{p.removeAttribute('marker-end');p.style.strokeDasharray=1;p.animate([{strokeDashoffset:1},{strokeDashoffset:0}],600).onfinish=()=>{p.style.strokeDasharray='';p.setAttribute('marker-end','url(#h)')}})}}
 const go=n=>{at=Math.max(0,Math.min(steps.length-1,n));draw()};
-function editing(on){$('code').hidden=!on;$('src').hidden=on;$('nav').hidden=on;$('run').textContent=on?'Visualize':'Edit code'}
+let own=false;function editing(on){$('limits').hidden=!(on&&own);$('code').hidden=!on;$('src').hidden=on;$('nav').hidden=on;$('hint').hidden=on;$('run').textContent=on?'Visualize':'Edit code';fit()}
 function reset(code){$('code').value=code;steps=[];editing(true);$('board').innerHTML='';$('out').textContent=$('count').textContent='';$('msg').textContent='Paste code with a main() or test(), then press Visualize.'}
 $('run').onclick=()=>{if($('code').hidden)return editing(true);try{steps=run($('code').value)}catch(e){steps=[];$('board').innerHTML='';$('msg').className='err';$('msg').textContent=(e.line?'Line '+e.line+': ':'')+e.message;return}
- $('src').innerHTML=$('code').value.split('\n').map((l,i)=>`<div>${String(i+1).padStart(3)}  ${esc(l)}</div>`).join('');editing(false);go(0)};
+ $('src').innerHTML=$('code').value.split('\n').map((l,i)=>`<div>${String(i+1).padStart(3)}  ${esc(l)}</div>`).join('');editing(false);const ran=new Set(steps.map(x=>x.line));[...$('src').children].forEach((d,i)=>{if(!ran.has(i+1))return;d.tabIndex=0;d.className='go';d.onclick=()=>jump(i+1);d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();jump(i+1)}}});go(0)};
+function jump(line){let k=steps.findIndex((x,i)=>i>at&&x.line===line);if(k<0)k=steps.findIndex(x=>x.line===line);if(k>=0)go(k)}
+$('mine').onclick=()=>{own=true;let d='';try{d=localStorage.getItem('c0draft')||''}catch(e){}reset(d);$('code').placeholder='int* p = alloc(int);\n*p = 5;\nint* q = p;';$('pick').textContent='Choose an example';$('code').focus()};
+$('code').oninput=()=>{if(own)try{localStorage.setItem('c0draft',$('code').value)}catch(e){}};
 $('prev').onclick=()=>go(at-1);$('next').onclick=()=>go(at+1);
 onresize=()=>{fit();steps.length&&arrows()};
 document.onkeydown=e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowRight')go(at+1);if(e.key==='ArrowLeft')go(at-1)};
-for(const n in EX){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{$('ex').open=false;$('pick').textContent=n;reset(EX[n]);$('run').click()};$('opts').append(b)}
+for(const n in EX){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{own=false;$('code').placeholder='';$('ex').open=false;$('pick').textContent=n;reset(EX[n]);$('run').click()};$('opts').append(b)}
 document.addEventListener('click',e=>{if(!$('ex').contains(e.target))$('ex').open=false});$('ex').onkeydown=e=>{if(e.key==='Escape')$('ex').open=false};
 function fit(){const f=document.querySelector('.frame'),m=document.querySelector('main'),h=document.querySelector('h1'),ps=[...m.children],snapTo=v=>Math.ceil((v-1)/28)*28+1;
  const n=Math.max(8,Math.floor((document.body.clientWidth-parseFloat(getComputedStyle(document.body).paddingLeft)*2-1)/28)-2),wide=innerWidth>760,l=Math.round(n*.4);
