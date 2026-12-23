@@ -38,14 +38,14 @@ main{gap:27px}h2{font-size:18px;text-decoration-thickness:1px}button{font-size:1
 summary i::after{content:"";width:8px;height:8px;border:solid var(--ink);border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}#ex[open] i::after{transform:translateY(2px) rotate(225deg)}
 #opts{position:absolute;z-index:5;left:0;right:0;top:100%;background:var(--paper);border:var(--line);border-top:0}
 #opts button{display:block;width:100%;text-align:left;border:0;border-top:var(--line);text-decoration:none;padding:7px 12px}#opts button:first-child{border-top:0}
-#src .go{cursor:pointer}#src .go:hover:not(.on){background:#f4efdd}#limits{border:var(--line);padding:0 12px;margin-bottom:16px;font-size:12px}#hint{font-size:11px;margin-top:8px}
+textarea,#src{tab-size:2}#src .go{cursor:pointer}#src .go:hover:not(.on){background:#f4efdd}#limits{border:var(--line);padding:0 12px;margin-bottom:16px;font-size:12px}#hint{font-size:11px;margin-top:8px}
 #heap{gap:36px}
 </style></head><body>
 <div class="frame"><h1>C0/C1 memory modeler</h1>
 <main><section>
 <div class="bar"><details id="ex"><summary aria-label="Examples"><span id="pick">Primitives and pointers</span><i></i></summary><div id="opts"></div></details><button id="mine">Your own code</button><button id="run">Visualize</button></div>
 <textarea id="code" spellcheck="false" aria-label="Code"></textarea><div id="src" hidden></div>
-<div id="limits" hidden><p><b>You can test:</b> int, bool, char, string, pointers, arrays, structs, typedef, void* casts, \hastag, function pointers, if, while, for, break, continue, assert, and //@ requires, ensures, loop_invariant and assert. Loose lines work without main().</p>
+<div id="limits" hidden><p>Tab indents and Shift+Tab unindents. Press Esc, then Tab, to leave the editor.</p><p><b>You can test:</b> int, bool, char, string, pointers, arrays, structs, typedef, void* casts, \hastag, function pointers, if, while, for, break, continue, assert, and //@ requires, ensures, loop_invariant and assert. Loose lines work without main().</p>
 <p><b>You can't test:</b> #use libraries, file or keyboard input, switch, or two variables in one declaration (int a, b).</p>
 <p><b>Built-ins:</b> print, println, printint, printbool, printchar, error, string_length, string_join, string_equal, string_charat, string_fromint, char_ord, char_chr, int_max, int_min.</p>
 <p><b>Caps:</b> 1500 steps, 60 stack frames, arrays of 200. main() or test() take no arguments. Type errors appear only when a line runs, so check real code with cc0 -d.</p></div>
@@ -313,6 +313,12 @@ $('run').onclick=()=>{if($('code').hidden)return editing(true);try{steps=run($('
  $('src').innerHTML=$('code').value.split('\n').map((l,i)=>`<div>${String(i+1).padStart(3)}  ${esc(l)}</div>`).join('');editing(false);const ran=new Set(steps.map(x=>x.line));[...$('src').children].forEach((d,i)=>{if(!ran.has(i+1))return;d.tabIndex=0;d.className='go';d.onclick=()=>jump(i+1);d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();jump(i+1)}}});go(0)};
 function jump(line){let k=steps.findIndex((x,i)=>i>at&&x.line===line);if(k<0)k=steps.findIndex(x=>x.line===line);if(k>=0)go(k)}
 $('mine').onclick=()=>{own=true;let d='';try{d=localStorage.getItem('c0draft')||''}catch(e){}reset(d);$('code').placeholder='int* p = alloc(int);\n*p = 5;\nint* q = p;';$('pick').textContent='Choose an example';$('code').focus()};
+let leave=false;
+$('code').onkeydown=e=>{const t=e.target;if(e.key==='Escape'){leave=true;return}if(e.key!=='Tab'||leave){if(e.key!=='Shift')leave=false;return}
+ e.preventDefault();const a=t.selectionStart,b=t.selectionEnd,v=t.value;
+ if(a===b&&!e.shiftKey)t.setRangeText('\t',a,b,'end');
+ else{const s=v.slice(0,a).lastIndexOf('\n')+1;let z=v.indexOf('\n',b>a?b-1:b);if(z<0)z=v.length;const old=v.slice(s,z),neu=e.shiftKey?old.replace(/^(\t| {1,2})/gm,''):old.replace(/^/gm,'\t');t.setRangeText(neu,s,z,'select');if(a===b){const c=Math.max(s,a-(old.length-neu.length));t.setSelectionRange(c,c)}}
+ t.dispatchEvent(new Event('input'))};
 $('code').oninput=()=>{if(own)try{localStorage.setItem('c0draft',$('code').value)}catch(e){}};
 $('prev').onclick=()=>go(at-1);$('next').onclick=()=>go(at+1);
 onresize=()=>{fit();steps.length&&arrows()};
