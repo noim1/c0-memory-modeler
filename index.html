@@ -280,7 +280,7 @@ function draw(){const s=steps[at];if(!s)return;const old=steps[at-1],J=JSON.stri
  const roots=[...s.frames.flatMap(f=>f.vars.flatMap(x=>refs(x.v))),...s.tmp.flatMap(refs)],depth={},count={};
  let q=[...new Set(roots)];q.forEach(i=>depth[i]=0);
  for(let i=0;i<q.length;i++)for(const n of refs(s.H[q[i]].v))if(!(n in depth)){depth[n]=depth[q[i]]+1;q.push(n)}
- [...roots,...q.flatMap(i=>refs(s.H[i].v))].forEach(i=>count[i]=(count[i]||0)+1);
+ [...s.frames.flatMap(f=>f.vars.flatMap(x=>refs(x.v))),...q.flatMap(i=>refs(s.H[i].v))].forEach(i=>count[i]=(count[i]||0)+1);
  const cols=[];for(const i in s.H){const g=!(i in depth);if(g&&old?.H[i]&&!was.has(i))continue;const o=s.H[i];
   const body=Array.isArray(o.v)?`<div class="arr">${o.v.map((x,k)=>`<div><div class="val" style="font-size:16px">${val(x)}</div>${k}</div>`).join('')||'length 0'}</div>`:o.v?.f?val(o.v):`<div class="val">${val(o.v)}</div>`;
   (cols[g?0:depth[i]]??=[]).push(`<div class="box ${g?'gar':''} ${J(old?.H[i]?.v)!==J(o.v)?'chg':''}" id="h${i}"><small>${esc(o.ts)}${g?', garbage':count[i]>1?', aliased by '+count[i]:''}</small>${body}</div>`)}
